@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import re
+from datetime import date
+from pathlib import Path
 from typing import Iterable
 
 import mssql_python
 import numpy as np
 import polars as pl
-
-
-_SQL_VIEW_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?")
 
 
 def connect_sql_server(
@@ -42,19 +41,44 @@ def connect_sql_server(
     return mssql_python.connect(**options)
 
 
-def load_indicator_view(connection, view_name: str) -> pl.DataFrame:
-    """Load one customer-level SQL view into Polars."""
-    if not _SQL_VIEW_PATTERN.fullmatch(view_name):
-        raise ValueError(f"Invalid SQL view name: {view_name!r}")
-
+def load_indicator_query(connection, query: str) -> pl.DataFrame:
+    """Execute a read query and return its result as a Polars DataFrame."""
     with connection.cursor() as cursor:
-        cursor.execute(f"SELECT * FROM {view_name}")
+        cursor.execute(query)
         if cursor.description is None:
-            raise RuntimeError(f"SQL view {view_name!r} did not return a result set.")
+            raise RuntimeError("SQL query did not return a result set.")
         columns = [description[0] for description in cursor.description]
         rows = cursor.fetchall()
 
     return pl.DataFrame(rows, schema=columns, orient="row", infer_schema_length=None)
+
+
+def load_indicator_script(
+    connection,
+    script_path: str | Path,
+    fecha_inicio: str,
+    fecha_fin: str,
+) -> pl.DataFrame:
+    """Run a group SQL script with validated inclusive date bounds."""
+    start = date.fromisoformat(fecha_inicio)
+    end = date.fromisoformat(fecha_fin)
+    if start > end:
+        raise ValueError("fecha_inicio must be earlier than or equal to fecha_fin.")
+
+    query = Path(script_path).read_text(encoding="utf-8")
+    for variable, value in (("FechaInicio", start), ("FechaFin", end)):
+        pattern = re.compile(
+            rf"(DECLARE\s+@{variable}\s+date\s*=\s*)'[^']+'",
+            flags=re.IGNORECASE,
+        )
+        query, replacements = pattern.subn(
+            lambda match: f"{match.group(1)}'{value.isoformat()}'", query
+        )
+        if replacements != 1:
+            raise ValueError(
+                f"Expected exactly one DECLARE @{variable} date in {script_path}."
+            )
+    return load_indicator_query(connection, query)
 
 
 def _finite_values(data: pl.DataFrame, column: str) -> pl.Series:

@@ -1,9 +1,10 @@
 # Indicadores de comportamiento transaccional
 
-Este paquete contiene nueve vistas de indicadores para SQL Server, un notebook
-por grupo y un notebook de clustering. Las consultas operan sobre una ventana
-rodante de tres meses, cuyo corte es la fecha máxima válida de `fecha` en la
-fuente. El periodo se define en `sql/01_periodo_analisis.sql`.
+Este paquete contiene nueve consultas de solo lectura para SQL Server, un
+notebook por grupo y un notebook de clustering. El periodo inclusivo de
+observación se define con `@FechaInicio` y `@FechaFin` en cada script SQL. Los
+notebooks pueden sobrescribir esos límites con `MSSQL_FECHA_INICIO` y
+`MSSQL_FECHA_FIN`.
 
 ## Campos esperados
 
@@ -16,31 +17,38 @@ de `monto`.
 
 ## Instalación SQL
 
-1. En `sql/00_vw_trx_normalizada.sql`, reemplaza `dbo.NOMBRE_TABLA` por el
-   esquema y nombre de la tabla de transacciones.
-2. Ejecuta los scripts en orden: `00`, `01` y luego `02` a `10`. Cada grupo
-   crea una vista `dbo.vw_indicador_*` con una fila por cliente del histórico.
-3. Ajusta el número de meses en `sql/01_periodo_analisis.sql` si cambia la
-   ventana. Re-ejecuta las vistas de grupo tras cambiarlo.
+1. En cada script de `02` a `10`, reemplaza `dbo.NOMBRE_TABLA` por el esquema
+   y nombre de la tabla de transacciones.
+2. Define en cada script los mismos valores inclusivos de `@FechaInicio` y
+   `@FechaFin`. Para ejecutar notebooks, usa las variables de entorno
+   `MSSQL_FECHA_INICIO` y `MSSQL_FECHA_FIN` en formato `YYYY-MM-DD`.
+3. Ejecuta directamente el script del grupo requerido o su notebook. Cada
+   consulta devuelve una fila por cliente con datos hasta `@FechaFin`.
 
-Los scripts crean o reemplazan vistas; no modifican ni escriben en la tabla de
-origen. Requieren SQL Server 2016 o posterior por el uso de `CREATE OR ALTER`.
+Los scripts no crean vistas, tablas, procedimientos ni otros objetos; solo
+requieren permiso de lectura en la tabla fuente. No escriben ni modifican datos.
+Requieren SQL Server 2012 o posterior.
 
 ## Notebooks
 
 Abre y ejecuta los notebooks en `notebooks/` en orden. Configura servidor,
-base de datos y autenticación en la primera sección de cada notebook. No
-incluyas credenciales en el repositorio: para SQL Authentication utiliza las
-variables de entorno `MSSQL_USER` y `MSSQL_PASSWORD`. La conexión integrada de
-Windows está habilitada por defecto.
+base de datos y autenticación en la primera sección de cada notebook mediante
+`MSSQL_SERVER`, `MSSQL_DATABASE`, `MSSQL_FECHA_INICIO` y `MSSQL_FECHA_FIN`
+(fechas inclusivas en formato `YYYY-MM-DD`). La autenticación integrada de
+Windows está habilitada por defecto. Para SQL Authentication define
+`MSSQL_USE_WINDOWS_AUTH=false`, `MSSQL_USER` y `MSSQL_PASSWORD` como variables
+de entorno. No incluyas credenciales en el repositorio. La validación del
+certificado se mantiene activa; `MSSQL_TRUST_SERVER_CERTIFICATE=yes` se reserva
+para desarrollo local con certificado autofirmado.
 
 Cada notebook documenta sus métricas con definición, interpretación, uso y
-fórmula; consulta su vista SQL, mide la capacidad de diferenciación mediante
+fórmula; ejecuta su consulta SQL, mide la capacidad de diferenciación mediante
 dispersión robusta, filtra redundancia por correlación y muestra distribuciones
-y un ranking gráfico. La selección es exploratoria y no supervisada; no prueba
-capacidad predictiva ni causalidad.
+y un ranking gráfico interactivo con Plotly. Los DataFrames y la extracción usan
+Polars y `mssql-python`. La selección es exploratoria y no supervisada; no
+prueba capacidad predictiva ni causalidad.
 
-El notebook de clustering combina las vistas, excluye `cod_cli`, imputa valores
+El notebook de clustering combina los nueve resultados SQL, excluye `cod_cli`, imputa valores
 faltantes, limita colas extremas, aplica `log1p` a indicadores no negativos y
 escala con `RobustScaler`. Compara K-Means para distintos valores de *k*,
 visualiza los grupos con PCA y estima contribución descriptiva mediante
@@ -50,10 +58,10 @@ validarse con conocimiento del negocio antes de usarlo en decisiones.
 ## Privacidad y supuestos
 
 - Los notebooks no presentan identificadores de cliente ni texto de `glosa`.
-- El grupo de glosas produce solo indicadores agregados de presencia, longitud
-  y diversidad; evita imprimir o exportar los textos originales.
+- El grupo de glosas produce indicadores agregados de presencia/longitud y
+  diversidad de bancos destino; evita imprimir o exportar los textos originales.
 - `fecha` no incluye hora, por lo que no se generan indicadores intradía.
-- Clientes sin operaciones dentro de la ventana conservan fila en las vistas;
+- Clientes sin operaciones dentro del periodo conservan fila en las consultas;
   sus montos y frecuencias se expresan como cero, mientras la recencia usa el
   último movimiento disponible hasta la fecha de corte.
 - La selección de indicadores es calculada con los datos del usuario al
