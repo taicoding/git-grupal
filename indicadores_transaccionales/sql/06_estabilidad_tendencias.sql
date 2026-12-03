@@ -31,7 +31,10 @@ IF @FechaInicio > @FechaFin
     FROM dbo.NOMBRE_TABLA
 ),
 periodo AS (
-    SELECT @FechaFin AS fecha_corte, @FechaInicio AS fecha_inicio
+    SELECT
+        @FechaFin AS fecha_corte,
+        @FechaInicio AS fecha_inicio,
+        DATEDIFF(day, @FechaInicio, @FechaFin) + 1 AS dias_ventana
 ),
 cohorte AS (
     SELECT DISTINCT cod_cli

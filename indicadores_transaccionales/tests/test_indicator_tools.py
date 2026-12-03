@@ -1,11 +1,39 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from indicator_tools import rank_indicators
+from indicator_tools import load_indicator_script, rank_indicators
+
+
+class FakeCursor:
+    description = [("cod_cli",), ("indicador",)]
+
+    def __init__(self):
+        self.query = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def execute(self, query):
+        self.query = query
+
+    def fetchall(self):
+        return [(1, 2.5)]
+
+
+class FakeConnection:
+    def __init__(self):
+        self.fake_cursor = FakeCursor()
+
+    def cursor(self):
+        return self.fake_cursor
 
 
 class RankIndicatorsTests(unittest.TestCase):
@@ -38,6 +66,40 @@ class RankIndicatorsTests(unittest.TestCase):
         self.assertEqual(len(selected), 2)
         self.assertEqual(sum(name in selected for name in ("first", "duplicate")), 1)
         self.assertIn("independent", selected)
+
+
+class LoadIndicatorScriptTests(unittest.TestCase):
+    def test_replaces_inclusive_date_bounds_and_returns_polars(self):
+        sql = (
+            "DECLARE @FechaInicio date = '2025-01-01';\n"
+            "DECLARE @FechaFin date = '2025-03-31';\n"
+            "SELECT cod_cli, indicador FROM fuente;\n"
+        )
+        connection = FakeConnection()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "grupo.sql"
+            path.write_text(sql, encoding="utf-8")
+            result = load_indicator_script(
+                connection, path, "2024-02-01", "2024-04-30"
+            )
+
+        self.assertEqual(result.columns, ["cod_cli", "indicador"])
+        self.assertEqual(result.height, 1)
+        self.assertIn("'2024-02-01'", connection.fake_cursor.query)
+        self.assertIn("'2024-04-30'", connection.fake_cursor.query)
+
+    def test_rejects_reversed_date_bounds(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "grupo.sql"
+            path.write_text(
+                "DECLARE @FechaInicio date = '2025-01-01';\n"
+                "DECLARE @FechaFin date = '2025-03-31';\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_indicator_script(
+                    FakeConnection(), path, "2025-04-01", "2025-03-01"
+                )
 
 
 if __name__ == "__main__":
