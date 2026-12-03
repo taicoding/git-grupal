@@ -48,12 +48,12 @@ y un ranking gráfico interactivo con Plotly. Los DataFrames y la extracción us
 Polars y `mssql-python`. La selección es exploratoria y no supervisada; no
 prueba capacidad predictiva ni causalidad.
 
-El notebook de clustering combina los nueve resultados SQL, excluye `cod_cli`, imputa valores
-faltantes, limita colas extremas, aplica `log1p` a indicadores no negativos y
-escala con `RobustScaler`. Compara K-Means para distintos valores de *k*,
-visualiza los grupos con PCA y estima contribución descriptiva mediante
-separación entre grupos. La calidad y estabilidad del resultado deben
-validarse con conocimiento del negocio antes de usarlo en decisiones.
+El notebook de clustering combina los nueve resultados SQL, excluye `cod_cli`,
+imputa valores faltantes, limita colas extremas, aplica `log1p` a indicadores
+no negativos y escala con `RobustScaler`. Compara K-Means para distintos valores
+de *k*, visualiza los grupos con PCA y estima contribución descriptiva mediante
+separación entre grupos. La calidad y estabilidad del resultado deben validarse
+con conocimiento del negocio antes de usarlo en decisiones.
 
 ## Privacidad y supuestos
 
