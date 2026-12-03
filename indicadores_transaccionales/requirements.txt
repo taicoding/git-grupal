@@ -1,0 +1,5 @@
+polars
+mssql-python
+plotly
+numpy
+scikit-learn
