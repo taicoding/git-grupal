@@ -1,5 +1,5 @@
 /*
-  Sustituye dbo.NOMBRE_TABLA por la tabla fuente. Los l?mites son inclusivos.
+  Sustituye dbo.NOMBRE_TABLA por la tabla fuente. Los limites son inclusivos.
   Ajusta @FechaInicio y @FechaFin antes de ejecutar este script en SQL Server.
   No crea objetos: devuelve el resultado agregado de este grupo.
 */

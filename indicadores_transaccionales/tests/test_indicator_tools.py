@@ -2,11 +2,16 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from indicator_tools import load_indicator_script, rank_indicators
+from indicator_tools import (
+    load_indicator_script,
+    plot_indicator_selection,
+    rank_indicators,
+)
 
 
 class FakeCursor:
@@ -66,6 +71,15 @@ class RankIndicatorsTests(unittest.TestCase):
         self.assertEqual(len(selected), 2)
         self.assertEqual(sum(name in selected for name in ("first", "duplicate")), 1)
         self.assertIn("independent", selected)
+
+    def test_plotly_indicator_chart_is_rendered(self):
+        data = pl.DataFrame({"first": [0, 1, 3, 8, 12], "second": [2, 4, 3, 7, 9]})
+        ranking, selected = rank_indicators(data)
+
+        with patch("plotly.graph_objects.Figure.show") as show:
+            plot_indicator_selection(data, ranking, selected, "test")
+
+        show.assert_called_once()
 
 
 class LoadIndicatorScriptTests(unittest.TestCase):
