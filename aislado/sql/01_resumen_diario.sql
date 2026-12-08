@@ -8,11 +8,14 @@ DECLARE @FechaEventoInicio date = '2026-11-28';
 DECLARE @FechaEventoFin date = '2026-12-03';
 DECLARE @FechaPostFin date = '2027-01-02';
 DECLARE @FechaDatosHasta date = '2026-12-07';
+DECLARE @FechaMaximaDatos date = '2026-12-07';
 
 IF @FechaBaseInicio > @FechaBaseFin OR @FechaEventoInicio > @FechaEventoFin
     THROW 50001, 'Las fechas de inicio deben ser menores o iguales a las fechas de fin.', 1;
 IF @FechaDatosHasta < @FechaEventoFin
     THROW 50004, 'Los datos deben cubrir toda la ventana del incidente.', 1;
+IF @FechaDatosHasta > @FechaMaximaDatos
+    THROW 50005, 'No hay transacciones disponibles despues del 7 de diciembre de 2026.', 1;
 IF DATEDIFF(day, @FechaBaseInicio, @FechaBaseFin)
     <> DATEDIFF(day, @FechaEventoInicio, @FechaEventoFin)
     THROW 50002, 'La referencia y el incidente deben tener igual duracion.', 1;
@@ -24,7 +27,7 @@ IF @FechaPostFin <= @FechaEventoFin
     UNION ALL
     SELECT 'incidente', @FechaEventoInicio, @FechaEventoFin
     UNION ALL
-    SELECT 'seguimiento_30d', DATEADD(day, 1, @FechaEventoFin),
+    SELECT 'seguimiento_observado', DATEADD(day, 1, @FechaEventoFin),
         CASE WHEN @FechaDatosHasta < @FechaPostFin THEN @FechaDatosHasta ELSE @FechaPostFin END
     WHERE @FechaDatosHasta > @FechaEventoFin
 ),

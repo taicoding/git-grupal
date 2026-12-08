@@ -13,6 +13,7 @@ from IPython.display import display
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 IDENTIFIER = r"(?:\[[A-Za-z_][A-Za-z0-9_$]*\]|[A-Za-z_][A-Za-z0-9_$]*)"
+MAX_TRANSACTION_DATE = date(2026, 12, 7)
 
 
 def _table_name(value: str, variable_name: str) -> str:
@@ -112,12 +113,9 @@ def run_pipeline() -> None:
     base_end = date.fromisoformat(os.getenv("MSSQL_BASE_END", "2026-11-05"))
     event_start = date.fromisoformat(os.getenv("MSSQL_EVENT_START", "2026-11-28"))
     event_end = date.fromisoformat(os.getenv("MSSQL_EVENT_END", "2026-12-03"))
-    data_through_value = os.getenv("MSSQL_DATA_THROUGH")
-    if not data_through_value:
-        raise ValueError(
-            "Define MSSQL_DATA_THROUGH con la ultima fecha completa del origen."
-        )
-    data_through = date.fromisoformat(data_through_value)
+    data_through = date.fromisoformat(
+        os.getenv("MSSQL_DATA_THROUGH", MAX_TRANSACTION_DATE.isoformat())
+    )
 
     if not transaction_table:
         raise ValueError("Define MSSQL_TRX_TABLE, por ejemplo dbo.Transacciones.")
@@ -132,12 +130,18 @@ def run_pipeline() -> None:
         raise ValueError("Referencia e incidente deben tener igual duracion.")
     if data_through < event_end:
         raise ValueError("MSSQL_DATA_THROUGH debe cubrir toda la ventana del incidente.")
+    if data_through > MAX_TRANSACTION_DATE:
+        raise ValueError(
+            "MSSQL_DATA_THROUGH no puede superar 2026-12-07: "
+            "no hay transacciones disponibles despues de esa fecha."
+        )
     if trust_certificate not in {"yes", "no"}:
         raise ValueError("MSSQL_TRUST_SERVER_CERTIFICATE debe ser yes o no.")
 
     pre_start = event_start - timedelta(days=30)
     post_end = event_end + timedelta(days=30)
     followup_complete = data_through >= post_end
+    post_days_observed = max(0, (min(data_through, post_end) - event_end).days)
     common_dates = {
         "FechaBaseInicio": base_start,
         "FechaBaseFin": base_end,
@@ -198,7 +202,8 @@ def run_pipeline() -> None:
     )
     print(
         f"Datos completos hasta: {data_through} | "
-        f"Seguimiento de 30 dias completo: {followup_complete}"
+        f"Seguimiento posterior observado: {post_days_observed}/30 dias | "
+        f"Ventana completa: {followup_complete}"
     )
     print(
         f"Dias analizados: {daily.height} | "
@@ -274,7 +279,9 @@ def run_pipeline() -> None:
         previous_count = previous_users.height
         active_reference = cohorts.filter(pl.col("trx_referencia") > 0).height
         active_incident = cohorts.filter(pl.col("trx_incidente") > 0).height
-        returned_so_far = previous_users.filter(pl.col("trx_post_30d") > 0).height
+        returned_so_far = previous_users.filter(
+            pl.col("trx_post_observado") > 0
+        ).height
         cohort_rows = [
             ("Clientes con actividad en 30d previos", previous_count),
             ("Activos en ventana de referencia", active_reference),
@@ -298,10 +305,10 @@ def run_pipeline() -> None:
             ]
         )
         display(cohort_summary)
-        post_users = cohorts.filter(pl.col("trx_post_30d") > 0).height
+        post_users = cohorts.filter(pl.col("trx_post_observado") > 0).height
         print(
-            "Clientes distintos con actividad post-incidente observada "
-            f"(incluye nuevos): {post_users:,}"
+            f"Clientes con actividad posterior observada hasta {data_through} "
+            f"({post_days_observed}/30 dias): {post_users:,}"
         )
         if not followup_complete:
             print(
@@ -317,8 +324,12 @@ def run_pipeline() -> None:
             previous_users.select(
                 pl.col("credito_pre_30d").mean().alias("credito_promedio_pre_30d"),
                 pl.col("debito_pre_30d").mean().alias("debito_promedio_pre_30d"),
-                pl.col("credito_post_30d").mean().alias("credito_promedio_post_30d"),
-                pl.col("debito_post_30d").mean().alias("debito_promedio_post_30d"),
+                pl.col("credito_post_observado")
+                .mean()
+                .alias("credito_promedio_post_observado"),
+                pl.col("debito_post_observado")
+                .mean()
+                .alias("debito_promedio_post_observado"),
             )
         )
 

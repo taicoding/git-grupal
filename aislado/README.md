@@ -57,7 +57,7 @@ notebook. Configura estas variables de entorno antes de ejecutar:
 
 - `MSSQL_SERVER`, `MSSQL_DATABASE`
 - `MSSQL_TRX_TABLE`, por ejemplo `dbo.Transacciones`
-- `MSSQL_DATA_THROUGH`, fecha maxima hasta la cual los datos estan completos
+- `MSSQL_DATA_THROUGH`, opcional; por defecto y como maximo `2026-12-07`
 - `MSSQL_USE_WINDOWS_AUTH` (por defecto `true`); para autenticacion SQL define
   `MSSQL_USER` y `MSSQL_PASSWORD`
 - `MSSQL_TRUST_SERVER_CERTIFICATE` (por defecto `no`)
@@ -67,3 +67,10 @@ No escribas credenciales en el notebook ni en el repositorio. La autenticacion
 integrada de Windows esta habilitada por defecto. Los nombres de tabla se
 validan antes de insertarlos en las consultas; usa identificadores SQL de dos
 partes como `dbo.Transacciones`.
+
+Con el corte disponible al 7 de diciembre solo hay cuatro dias posteriores
+observables (del 4 al 7 de diciembre). Por eso el pipeline informa clientes con
+actividad post-incidente observada, pero no calcula "sin regreso" ni abandono:
+la ventana requerida de 30 dias termina el 2 de enero de 2027. El notebook
+rechaza cualquier `MSSQL_DATA_THROUGH` posterior al 7 de diciembre y las
+consultas SQL tienen la misma proteccion.
